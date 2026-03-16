@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="description"
+        content="Generate high-quality and high-sychronization audio for the video.">
+  <meta name="keywords" content="Video-to-audio generation, audio-video synchronization, DPO">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hear What You See: Video-to-Audio Generation with Diffusion Transformer and Semantic-Temporal Alignment-Ranked Direct Preference Optimization</title>
+
+  <!-- Global site tag (gtag.js) - Google Analytics -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-PYVRSFMDRL"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+
+    function gtag() {
+      dataLayer.push(arguments);
+    }
+
+    gtag('js', new Date());
+
+    gtag('config', 'G-PYVRSFMDRL');
+  </script>
+
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro"
+        rel="stylesheet">
+
+  <link rel="stylesheet" href="./static/css/bulma.min.css">
+  <link rel="stylesheet" href="./static/css/bulma-carousel.min.css">
+  <link rel="stylesheet" href="./static/css/bulma-slider.min.css">
+  <link rel="stylesheet" href="./static/css/fontawesome.all.min.css">
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+  <link rel="stylesheet" href="./static/css/index.css">
+  <link rel="icon" href="./static/images/icon.png">
+
+  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+  <script defer src="./static/js/fontawesome.all.min.js"></script>
+  <script src="./static/js/bulma-carousel.min.js"></script>
+  <script src="./static/js/bulma-slider.min.js"></script>
+  <script src="./static/js/index.js"></script>
+
+  <style>
+    :root {
+      --accent: #4361ee;
+      --accent-light: #e8edff;
+      --accent-dark: #3a0ca3;
+      --text-primary: #1a1a2e;
+      --text-secondary: #555;
+      --text-muted: #888;
+      --bg-page: #fafbfe;
+      --bg-section: #ffffff;
+      --bg-alt: #f4f6fb;
+      --border-light: rgba(0,0,0,0.06);
+      --shadow-sm: 0 2px 8px rgba(0,0,0,0.04);
+      --shadow-md: 0 4px 20px rgba(0,0,0,0.07);
+      --shadow-lg: 0 8px 40px rgba(0,0,0,0.10);
+      --radius: 14px;
+      --transition: 0.3s cubic-bezier(.4,0,.2,1);
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', 'Google Sans', 'Noto Sans', sans-serif;
+      background: var(--bg-page);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Hero gradient like ECCV demo */
+    .hero.is-primary-gradient {
+      /* modern emerald → cyan → deep-blue gradient */
+      background:
+        radial-gradient(circle at 15% 20%, rgba(255,255,255,0.20) 0%, transparent 50%),
+        radial-gradient(circle at 85% 80%, rgba(255,255,255,0.10) 0%, transparent 55%),
+        linear-gradient(135deg, #059669 0%, #06b6d4 40%, #2563eb 85%);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero.is-primary-gradient::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(15,23,42,0.18), transparent 45%, rgba(15,23,42,0.25));
+      pointer-events: none;
+    }
+
+    /* Make top hero a bit slimmer without touching TL;DR */
+    .hero.is-primary-gradient.is-medium .hero-body {
+      padding-top: 3.2rem;
+      padding-bottom: 3.2rem;
+    }
+
+    /* Widen top title container so title wraps to 3 lines */
+    .hero.is-primary-gradient .container {
+      max-width: 1180px;
+    }
+
+    /* Section titles */
+    h2.title.is-2 {
+      border: none !important;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      color: var(--text-primary);
+      position: relative;
+      display: inline-block;
+      padding-bottom: 8px;
+    }
+    h2.title.is-2::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 60%;
+      height: 3px;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+
+    /* Use a shorter underline only for titles with inline links */
+    h2.title.is-2.section-title-with-link::after {
+      width: 42%;
+    }
+
+    /* TL;DR box */
+    .tldr-box {
+      background: var(--accent-light);
+      border-left: 4px solid var(--accent);
+      border-radius: 0 var(--radius) var(--radius) 0;
+      padding: 20px 28px;
+      font-size: 1.1em;
+      line-height: 1.7;
+      color: var(--text-primary);
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    .tldr-box .tldr-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+      color: var(--accent);
+      margin-right: 6px;
+    }
+
+    .abstract-text {
+      font-size: 1.05em;
+      line-height: 1.85;
+      color: var(--text-secondary);
+    }
+
+    .content-section {
+      background: var(--bg-section);
+      border-radius: 20px;
+      box-shadow: var(--shadow-sm);
+      margin: 24px auto;
+      padding: 48px 40px;
+      max-width: 1280px;
+      border: 1px solid var(--border-light);
+    }
+
+    /* Horizontal scroll tables */
+    .table-scroll { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .table-scroll table { width: max-content; min-width: 1100px; border-collapse: separate; }
+    .table-scroll th, .table-scroll td { white-space: nowrap; text-align: center; vertical-align: middle; }
+
+    /* Simple footer if needed later */
+    footer {
+      text-align: center;
+      margin-top: 60px;
+      padding: 30px 0;
+      color: var(--text-muted);
+      font-size: 0.85em;
+    }
+  </style>
+  
+</head>
+
+<body>
+
+<section class="hero is-primary-gradient is-medium">
+  <div class="hero-body">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered">
+        <div class="column has-text-centered">
+          <h1 class="title is-1 publication-title" style="display:flex;flex-direction:row;align-items:center;justify-content:center;margin-bottom:16px;color:#fff;font-weight:800;letter-spacing:-0.5px;text-shadow:0 2px 12px rgba(0,0,0,0.25);">
+            Hear What You See: Video-to-Audio Generation with Diffusion Transformer and Semantic-Temporal Alignment-Ranked Direct Preference Optimization
+          </h1>
+          <div class="is-size-5 publication-authors" style="color:rgba(255,255,255,0.9);">
+            <span class="author-block">
+              CVPR 2026
+            </span>
+          </div>
+          <!-- <div class="is-size-5 publication-authors">
+            <span class="author-block">
+              <a href="">Kai Wang</a><sup>1,6</sup>,</span>
+            <span class="author-block">
+              <a href="">Tao Zhou</a><sup>2,4</sup>,</span>
+            <span class="author-block">
+              <a href="">Jiayi Lei</a><sup>3,6</sup>,
+            </span>
+            <span class="author-block">
+              <a href="">Yuan Cheng</a><sup>2</sup>,
+            </span>
+            <span class="author-block">
+              <a href="">Yapeng Tian</a><sup>5</sup>,
+            </span>
+            <span class="author-block">
+              <a href="">Peng Gao</a><sup>6</sup>,
+            </span>
+            <span class="author-block">
+              <a href="">Yihao Liu</a><sup>6</sup>
+            </span>
+            <span class="author-block">
+              <a href="">Dimitrios Hatzinakos</a><sup>1</sup>
+            </span>
+            <span class="author-block">
+              <a href="">Yuewen Cao</a><sup>6</sup>
+            </span>
+          </div>
+
+          <div class="is-size-5 publication-authors">
+            <span class="author-block"><sup>1</sup>University of Toronto,</span>
+            <span class="author-block"><sup>2</sup>Fudan University,</span>
+            <span class="author-block"><sup>3</sup>Shanghai Jiao Tong University,</span>
+            <span class="author-block"><sup>4</sup>Shanghai Innovation Institute,</span>
+            <span class="author-block"><sup>5</sup>The University of Texas at Dallas,</span>
+            <span class="author-block"><sup>6</sup>Shanghai AI Laboratory</span>
+          </div> -->
+
+          <!-- <div class="column has-text-centered"> -->
+            <!-- <div class="publication-links"> -->
+              <!-- PDF Link. -->
+              <!-- <span class="link-block">
+                <a href="" 
+                   class="external-link button is-normal is-rounded is-dark">
+                  <span class="icon">
+                      <i class="fas fa-file-pdf"></i>
+                  </span>
+                  <span>Paper (Comming soon)</span>
+                </a>
+              </span> -->
+              <!-- <span class="link-block">
+                <a href=""
+                   class="external-link button is-normal is-rounded is-dark">
+                  <span class="icon">
+                      <i class="ai ai-arxiv"></i>
+                  </span>
+                  <span>arXiv (Comming soon)</span>
+                </a>
+              </span> -->
+              <!-- Video Link. -->
+              <!-- <span class="link-block">
+                <a href=""
+                   class="external-link button is-normal is-rounded is-dark">
+                  <span class="icon">
+                      <i class="fab fa-youtube"></i>
+                  </span>
+                  <span>Video</span>
+                </a>
+              </span> -->
+              <!-- Code Link. -->
+              <!-- <span class="link-block">
+                <a href=""
+                   class="external-link button is-normal is-rounded is-dark">
+                  <span class="icon">
+                      <i class="fab fa-github"></i>
+                  </span>
+                  <span>Code</span>
+                  </a>
+              </span> -->
+              <!-- Dataset Link. -->
+              <!-- <span class="link-block">
+                <a href=""
+                   class="external-link button is-normal is-rounded is-dark">
+                  <span class="icon">
+                      <i class="far fa-images"></i>
+                  </span>
+                  <span>Data</span>
+                  </a> -->
+            <!-- </div> -->
+
+          <!-- </div> -->
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top: 24px; padding-bottom: 0;">
+  <div class="container is-max-desktop">
+    <div class="tldr-box">
+      <span class="tldr-label">TL;DR</span>
+      We introduce <strong>VisioSonic</strong>, a video-aligned sound generation framework that produces semantically rich and temporally synchronized audio, delivering a more immersive and coherent listening experience.
+    </div>
+  </div>
+</section>
+
+
+<section class="hero is-light is-small" style="margin-top: 16px;">
+  <div class="hero-body" style="padding-top: 1rem; padding-bottom: 0.5rem;">
+    <div class="container" style="text-align:center">
+      <p style="margin-bottom: 10px; font-size: 11pt;">
+        Click on each video to <strong>unmute or mute</strong> its generated audio.
+      </p>
+      <center>
+        <div id="results-carousel" class="carousel results-carousel">
+
+          <div id="skateboard">
+            <p class="video-title"><strong>Text input:</strong> Wheels spinning, and a slamming sound as the skateboard lands on concrete.</p>
+            <div class="item">
+              <video id="video-skateboard"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/moviegen_video1.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+          
+          <div id="eautiful-orchestral">
+            <p class="video-title"><strong>Text input:</strong> A beautiful orchestral piece that evokes a sense of wonder.</p>
+            <div class="item">
+              <video id="video-orchestral"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/moviegen_video2.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+          <div id="Whistling-sounds">
+            <p class="video-title"><strong>Text input:</strong> Whistling sounds, followed by a sharp explosion and loud crackling.</p>
+            <div class="item">
+              <video id="video-whistling-sounds"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/moviegen_video3.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+          <div id="water-rushing">
+            <p class="video-title"><strong>Text input:</strong> Water is rushing down a stream and pouring.</p>
+            <div class="item">
+              <video id="video-water-rushing"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/hunyuan_video2.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+          <div id="wave-bench">
+            <p class="video-title"><strong>Text input:</strong> Waves on beach.</p>
+            <div class="item">
+              <video id="video-wave-bench"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/hunyuan_video4.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+          <div id="ship-riding">
+            <p class="video-title"><strong>Text input:</strong> Ships riding waves.</p>
+            <div class="item">
+              <video id="video-ship-riding"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/sora_video1.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+          <div id="train">
+            <p class="video-title"><strong>Text input:</strong> Train (no text prompt given).</p>
+            <div class="item">
+              <video id="video-train"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/sora_video2.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+          <div id="playing-tennis">
+            <p class="video-title"><strong>Text input:</strong> Playing tennis.</p>
+            <div class="item">
+              <video id="video-playing-tennis"  autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/vggsound_video1.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+
+          <div id="bass-drum">
+            <p class="video-title"><strong>Text input:</strong> Playing bass drum.</p>
+            <div class="item">
+              <video id="video-bass-drum" autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/vggsound_video2.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+          <div id="Coyote-howling">
+            <p class="video-title"><strong>Text input:</strong> Coyote howling.</p>
+            <div class="item">
+              <video id="video-coyote-howling" autoplay loop muted playsinline onclick="toggleMute(this)">
+                <source src="./static/videos/taser_videos/vggsound_video3.mp4" type="video/mp4">
+              </video>
+            </div>
+          </div>
+
+
+        </div>
+      </center>
+      
+    </div>
+  </div>
+</section>  
+
+<script>
+  function toggleMute(clickedVideo) {
+    // Get all video elements
+    const allVideos = document.querySelectorAll('video');
+
+    // Loop through all videos and mute them, except for the clicked video
+    allVideos.forEach(video => {
+      if (video !== clickedVideo) {
+        video.muted = true;  // Mute other videos
+      }
+    });
+
+    // Toggle mute on the clicked video
+    clickedVideo.muted = !clickedVideo.muted;
+    
+    console.log(clickedVideo.muted ? 'Muted' : 'Unmuted');
+  }
+</script> 
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var options = {
+      slidesToScroll: 1,
+      slidesToShow: 2,
+      loop: true,
+      infinite: true,
+      autoplay: false,
+      autoplaySpeed: 5000,
+      centerMode: true,
+      pagination: false,
+    };
+
+    var carousels = bulmaCarousel.attach('#results-carousel', options);
+  });
+</script> 
+
+<section class="section">
+  <div class="container is-max-desktop">
+    <!-- Abstract. -->
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Abstract</h2>
+        <div class="content has-text-justified">
+          <p>
+            Generating high-fidelity audio that is both semantically meaningful and temporally synchronized with 
+            silent videos remains a challenging problem in video-to-audio generation. Existing approaches often 
+            fail to capture fine-grained temporal correspondence between visual events and audio dynamics, 
+            leading to unrealistic or desynchronized outputs. To address these limitations, we propose VisioSonic, 
+            a Video-Aligned Sound generation framework that unifies flow-matching diffusion and preference-guided alignment. 
+            VisioSonic introduces a multimodal conditioning module that jointly leverages video frames and textual cues to 
+            provide semantic and frame-level temporal guidance. A co-attention diffusion transformer efficiently fuses visual
+             and audio representations, enabling content-aware sound synthesis with minimal computation costs. To further 
+             enhance alignment beyond supervised training, we introduce Semantic-Temporal Alignment Ranked Direct Preference 
+             Optimization (STAR-DPO), a novel preference-learning paradigm that automatically generates audio candidates, 
+             ranks them based on both semantic and temporal alignment, and subsequently fine-tunes the diffusion model 
+             using the derived preference pairs. Extensive experiments on various benchmarks demonstrate that VisioSonic 
+             achieves state-of-the-art audio-video synchronization and audio fidelity while using the fewest trainable 
+             parameters among competing approaches.
+          </p>
+
+        </div>
+      </div>
+    </div>
+    <!--/ Abstract. -->
+
+    <!-- Paper video. -->
+    <!-- <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Demo Video</h2>
+        <div class="publication-video">
+          <iframe src="./static/videos/full_demo/video_demo.mp4"
+                  frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+        </div>
+      </div>
+    </div> -->
+    <!--/ Paper video. -->
+  </div>
+</section>
+
+<div class="content-section fade-up">
+  <div class="has-text-centered" style="margin-bottom: 28px;">
+      <h2 class="title is-2">Method</h2>
+  </div>
+
+  <div class="content has-text-justified" style="max-width:1100px;margin:0 auto;">
+      <p style="color:var(--text-secondary);line-height:1.8;">
+        
+      </p>
+
+      <img src="./static/images/architecture.png" alt="Teaser" width="100%"
+           style="margin:24px auto 16px;display:block;border-radius:var(--radius);box-shadow:var(--shadow-md);">
+
+      <figcaption style="text-align:center;color:var(--text-secondary);font-size:0.92em;line-height:1.65;max-width:850px;margin:0 auto;">
+          <b style="color:var(--accent);">Figure 1:</b> Overview of proposed VisioSonic: base model architecture (left) and STAR-DPO pipeline (right). 
+          Our VisioSonic model concatenates video and audio latents along the temporal dimension to exploit their inherent synchronization, 
+          and introduces a video-text-audio co-attention mechanism for effective multimodal interaction. Furthermore, a multimodal conditioner 
+          provides both semantic and temporal guidance, enabling precise audio-visual synchronization. In addition, we further propose STAR-DPO to 
+          optimize our model toward improved semantic and temporal synchronization without requiring human-annotated preference labels.
+      </figcaption>
+  </div>
+</div>
+
+<div class="content-section fade-up" style="margin-top: 40px;">
+  <div class="has-text-centered" style="margin-bottom: 28px;">
+      <h2 class="title is-2">Main Results</h2>
+  </div>
+
+  <div class="content has-text-justified" style="max-width:1100px;margin:0 auto;">
+      <p style="color:var(--text-secondary);line-height:1.8;">
+        
+      </p>
+
+      <img src="./static/images/main_table.png" alt="Teaser" width="100%"
+           style="margin:24px auto 16px;display:block;border-radius:var(--radius);box-shadow:var(--shadow-md);">
+
+      <figcaption style="text-align:center;color:var(--text-secondary);font-size:0.92em;line-height:1.65;max-width:850px;margin:0 auto;">
+          <b style="color:var(--accent);">Table 1:</b> Comparison results with existing SOTA video-to-audio models on VGGSound test set. 
+          The best results are marked in <b>bold</b>, and the second ones are marked with <u>underline</u>.
+      </figcaption>
+  </div>
+</div>
+
+
+<section class="hero is-light is-small" style="margin-top: 10px;">
+  <div class="hero-body" style="padding-top: 1rem; padding-bottom: 0.5rem;">
+      
+      <div class="container shadow p-5 mb-5 bg-white rounded has-text-centered">
+        <h2 class="title is-2 section-title-with-link" style="padding-left:150px;">
+          In-Domain Samples (VGGSound)
+          <a href="more-v2a.html" style="font-size:0.6em; margin-left:8px; text-decoration:none; color:var(--accent);">
+            &lt;More results&gt;
+          </a>
+        </h2>
+        
+        <div class="table-scroll sticky-first-col">
+          <table class="table table-hover" id="gender_table_1">
+            <thead>
+              <tr>
+                <th style="text-align: center">Text Caption</th>
+                <th style="text-align: center">Ground Truth</th>
+                <th style="text-align: center"><strong>VisioSonic (ours)</strong></th>
+                <th style="text-align: center">MMAudio</th>
+                <th style="text-align: center">SAH</th>
+                <th style="text-align: center">FoleyCrafer</th>
+                <th style="text-align: center">Frieren</th>
+                <th style="text-align: center">VATT</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr height=100px>
+                <td style="text-align: center">train whistling</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-2-wdcN5vOw_000017/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-2-wdcN5vOw_000017/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-2-wdcN5vOw_000017/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-2-wdcN5vOw_000017/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-2-wdcN5vOw_000017/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-2-wdcN5vOw_000017/Frieren_0.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-2-wdcN5vOw_000017/VATT_name-2-wdcN5vOw_000017_output.mp4" type="video/mp4">
+              </tr>
+              <!-- <tr height=100px>
+                <td style="text-align: center">sea waves</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-r4vbRkcndc_000128/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-r4vbRkcndc_000128/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-r4vbRkcndc_000128/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-r4vbRkcndc_000128/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-r4vbRkcndc_000128/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-r4vbRkcndc_000128/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/-r4vbRkcndc_000128/VATT_name-r4vbRkcndc_000128_output.mp4" type="video/mp4">
+              </tr> -->
+              <tr height=100px>
+                <td style="text-align: center">sloshing water</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/0bJgHzGSqK0_000002/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/0bJgHzGSqK0_000002/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/0bJgHzGSqK0_000002/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/0bJgHzGSqK0_000002/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/0bJgHzGSqK0_000002/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/0bJgHzGSqK0_000002/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/0bJgHzGSqK0_000002/VATT_output.mp4" type="video/mp4">
+              </tr>
+              <!-- <tr height=100px>
+                <td style="text-align: center">coyote howling</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/2S-YRM0p6cc_000034/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/2S-YRM0p6cc_000034/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/2S-YRM0p6cc_000034/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/2S-YRM0p6cc_000034/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/2S-YRM0p6cc_000034/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/2S-YRM0p6cc_000034/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/2S-YRM0p6cc_000034/VATT.mp4" type="video/mp4">
+              </tr> -->
+              <!-- <tr height=100px>
+                <td style="text-align: center">golf driving</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/4OCcv5d6xsU_000029/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/4OCcv5d6xsU_000029/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/4OCcv5d6xsU_000029/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/4OCcv5d6xsU_000029/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/4OCcv5d6xsU_000029/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/4OCcv5d6xsU_000029/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/4OCcv5d6xsU_000029/VATT_output.mp4" type="video/mp4">
+              </tr> -->
+              <!-- <tr height=100px>
+                <td style="text-align: center">playing bass drum</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/5gsfdVBThoI_000203/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/5gsfdVBThoI_000203/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/5gsfdVBThoI_000203/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/5gsfdVBThoI_000203/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/5gsfdVBThoI_000203/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/5gsfdVBThoI_000203/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/5gsfdVBThoI_000203/VATT_output.mp4" type="video/mp4">
+              </tr> -->
+              <!-- <tr height=100px>
+                <td style="text-align: center">playing tennis</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/_jB-IM_77lI_000000/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/_jB-IM_77lI_000000/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/_jB-IM_77lI_000000/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/_jB-IM_77lI_000000/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/_jB-IM_77lI_000000/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/_jB-IM_77lI_000000/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/_jB-IM_77lI_000000/VATT.mp4" type="video/mp4">
+              </tr> -->
+              <tr height=100px>
+                <td style="text-align: center">skateboarding</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/AKxHQn994OI_000140/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/AKxHQn994OI_000140/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/AKxHQn994OI_000140/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/AKxHQn994OI_000140/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/AKxHQn994OI_000140/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/AKxHQn994OI_000140/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/AKxHQn994OI_000140/VATT.mp4" type="video/mp4">
+              </tr>
+              <!-- <tr height=100px>
+                <td style="text-align: center">barking</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/gTylPieYBcI_000125/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/gTylPieYBcI_000125/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/gTylPieYBcI_000125/MMAudio.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/gTylPieYBcI_000125/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/gTylPieYBcI_000125/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/gTylPieYBcI_000125/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/gTylPieYBcI_000125/VATT.mp4" type="video/mp4">
+              </tr> -->
+              <!-- <tr height=100px>
+                <td style="text-align: center">playing the drum</td>
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/pqHot_n_kB8_000150/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/pqHot_n_kB8_000150/GT.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/pqHot_n_kB8_000150/ours.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/pqHot_n_kB8_000150/sah.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/pqHot_n_kB8_000150/FoleyCrafter.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/pqHot_n_kB8_000150/Frieren.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="280" controls controlslist="nodownload" class="px-1"><source src="./static/videos/vggsound/pqHot_n_kB8_000150/VATT_output.mp4" type="video/mp4">
+              </tr> -->
+            </tbody>
+          </table>
+          <p>&nbsp</p>
+    
+        </div>
+
+        
+        <br/>
+        <!--/ Interpolating. -->
+
+
+
+      </div>
+    <!--/ Animation. -->
+
+  
+
+  </div>
+</section>
+
+<section class="hero is-light is-small" style="margin-top: 10px;">
+  <div class="hero-body" style="padding-top: 1rem; padding-bottom: 0.5rem;">
+      
+      <div class="container shadow p-5 mb-5 bg-white rounded has-text-centered">
+        <h2 class="title is-2">
+          Out-of-Domain (MovieGen)
+        </h2>
+        
+        <div class="container">
+          <table class="table table-hover" id="gender_table_1">
+
+            <colgroup>
+              <!-- 控制第 1 列宽度 -->
+              <col style="width: 260px;">
+              <!-- 其余列按内容自适应；也可继续加 <col> 指定其他列 -->
+              <col>
+              <col>
+
+            </colgroup>
+
+            <thead>
+              <tr>
+                <th style="text-align: center">Text Caption</th>
+                <th style="text-align: center">MovieGen Audio</th>
+                <th style="text-align: center">VisioSonic (ours)</th>
+
+              </tr>
+            </thead>
+            <tbody>
+              <tr height=100px>
+                <td style="text-align: center"><strong>Wheels spinning, and a slamming sound as the skateboard lands on concrete<strong>.</td>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/MoveGen_Audio/video1.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/Ours/video1.mp4" type="video/mp4">
+  
+              </tr>
+
+              <tr height=100px>
+                <td style="text-align: center"> <strong>Whistling sounds, followed by a sharp explosion and loud crackling.<strong></td>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/MoveGen_Audio/video3.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/Ours/video3.mp4" type="video/mp4">
+
+              </tr>
+              <tr height=100px>
+                <td style="text-align: center"><strong>Rhythmic splashing and lapping of water.<strong></td>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/MoveGen_Audio/video4.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/Ours/video4.mp4" type="video/mp4">
+
+              </tr>
+              <tr height=100px>
+                <td style="text-align: center"><strong>Ice cracking with sharp snapping sound, and metal tool scraping against the ice surface.<strong></td>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/MoveGen_Audio/video5.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/Ours/video5.mp4" type="video/mp4">
+
+              </tr>
+
+              <tr height=100px>
+                <td style="text-align: center"><strong>ATV engine roars and accelerates, with guitar music.<strong></td>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/MoveGen_Audio/video6.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/Ours/video6.mp4" type="video/mp4">
+
+              </tr>
+              <tr height=100px>
+                <td style="text-align: center"><strong>Shovel scrapes against dry earth.<strong></td>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/MoveGen_Audio/video7.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/MovieGen/Ours/video7.mp4" type="video/mp4">
+
+              </tr>
+
+
+            </tbody>
+          </table>
+          <p>&nbsp</p>
+    
+        </div>
+
+        
+        <br/>
+        <!--/ Interpolating. -->
+
+
+
+      </div>
+    <!--/ Animation. -->
+
+  
+
+  </div>
+</section>
+
+<section class="hero is-light is-small" style="margin-top: 10px;">
+  <div class="hero-body" style="padding-top: 1rem; padding-bottom: 0.5rem;">
+      
+      <div class="container shadow p-5 mb-5 bg-white rounded has-text-centered">
+        <h2 class="title is-2">
+          Out-of-Domain (Sora Video Samples)
+        </h2>
+        
+        <div class="table-scroll">
+          <table class="table table-hover" id="gender_table_1">
+
+
+            <thead>
+              <tr>
+                <th style="text-align: center">Ships riding waves</th>
+                <th style="text-align: center">Train (no text prompt given)</th>
+                <th style="text-align: center">Seashore (no text prompt given)</th>
+                <th style="text-align: center">Surfing</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr height=100px>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Sora/Ours/video1.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Sora/Ours/video2.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Sora/Ours/video3.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Sora/Ours/video4.mp4" type="video/mp4">
+              </tr>
+
+
+
+            </tbody>
+          </table>
+          <p>&nbsp</p>
+    
+        </div>
+
+        
+        <br/>
+        <!--/ Interpolating. -->
+
+
+
+      </div>
+    <!--/ Animation. -->
+
+  
+
+  </div>
+</section>
+
+<section class="hero is-light is-small" style="margin-top: 10px;">
+  <div class="hero-body" style="padding-top: 1rem; padding-bottom: 0.5rem;">
+      
+      <div class="container shadow p-5 mb-5 bg-white rounded has-text-centered">
+        <h2 class="title is-2">
+          Out-of-Domain (Hunyuan Video Samples)
+        </h2>
+        
+        <div class="table-scroll">
+          <table class="table table-hover" id="gender_table_1">
+
+
+            <thead>
+              <tr>
+                <th style="text-align: center">Typing</th>
+                <th style="text-align: center">Water is rushing down a stream and pouring</th>
+                <th style="text-align: center">Waves on beach</th>
+                <th style="text-align: center">Water droplet</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr height=100px>
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Hunyuan/Ours/video3.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Hunyuan/Ours/video2.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Hunyuan/Ours/video4.mp4" type="video/mp4">
+                <td style="text-align: center"><video width="600" controls controlslist="nodownload" class="px-1"><source src="./static/videos/out_of_domain/Hunyuan/Ours/video1.mp4" type="video/mp4">
+              </tr>
+
+
+
+            </tbody>
+          </table>
+          <p>&nbsp</p>
+    
+        </div>
+
+        
+        <br/>
+        <!--/ Interpolating. -->
+
+
+
+      </div>
+    <!--/ Animation. -->
+
+  
+
+  </div>
+</section>
+
+<!-- <section class="section" id="BibTeX">
+  <div class="container is-max-desktop content">
+    <h2 class="title">BibTeX</h2>
+    <pre><code>@article{park2021nerfies,
+  author    = {Park, Keunhong and Sinha, Utkarsh and Barron, Jonathan T. and Bouaziz, Sofien and Goldman, Dan B and Seitz, Steven M. and Martin-Brualla, Ricardo},
+  title     = {Nerfies: Deformable Neural Radiance Fields},
+  journal   = {ICCV},
+  year      = {2021},
+}</code></pre>
+  </div>
+</section> -->
+
+
+<footer class="footer">
+  <div class="container">
+    <div class="content has-text-centered">
+      <a class="icon-link" href="" class="external-link" disabled>
+        <i class="fab fa-github"></i>
+      </a>
+    </div>
+    <div class="columns is-centered">
+      <div class="column is-8">
+        <div class="content">
+          <p>
+            This website template is adapted from <a href="https://github.com/nerfies/nerfies.github.io">Nerfies</a>
+          </p>
+      
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
